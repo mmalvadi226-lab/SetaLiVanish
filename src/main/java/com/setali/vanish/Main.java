@@ -9,43 +9,85 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-import java.util.UUID;
-
 public class Main extends JavaPlugin implements Listener {
 
-    private static final String OWNER = "SETALI_555";
-    private UUID ownerUUID;
+    private String owner;
+    private boolean enabled;
 
     @Override
     public void onEnable() {
+        saveDefaultConfig();
+
+        owner = getConfig().getString("owner", "SETALI_555");
+        enabled = getConfig().getBoolean("enabled", true);
+
         Bukkit.getPluginManager().registerEvents(this, this);
 
-        getLogger().info("SetaLi Vanish enabled!");
-
-        Bukkit.getScheduler().runTaskTimer(this, () -> {
-            Player owner = Bukkit.getPlayerExact(OWNER);
-
-            if (owner != null && owner.isOnline()) {
-                owner.addPotionEffect(new PotionEffect(
-                    PotionEffectType.INVISIBILITY,
-                    120,
-                    0,
-                    false,
-                    false,
-                    false
-                ));
-
-                for (Player player : Bukkit.getOnlinePlayers()) {
-                    if (!player.equals(owner)) {
-                        owner.hidePlayer(this, player);
-                    }
-                }
+        if (enabled) {
+            Player player = Bukkit.getPlayerExact(owner);
+            if (player != null) {
+                applyVanish(player);
             }
-        }, 1L, 100L);
+        }
+
+        getLogger().info("SetaLi Vanish v1.0 enabled!");
+        getLogger().info("Owner: " + owner);
+    }
+
+    private boolean isOwner(Player player) {
+        return player.getName().equalsIgnoreCase(owner);
+    }
+
+    private void applyVanish(Player player) {
+        player.addPotionEffect(new PotionEffect(
+            PotionEffectType.INVISIBILITY,
+            Integer.MAX_VALUE,
+            0,
+            false,
+            false,
+            false
+        ));
+    }
+
+    private void removeVanish(Player player) {
+        player.removePotionEffect(PotionEffectType.INVISIBILITY);
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+
+        if (enabled && isOwner(player)) {
+            applyVanish(player);
+        }
+    }
+
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        Player player = event.getPlayer();
+
+        if (enabled && isOwner(player)) {
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                if (player.isOnline()) {
+                    applyVanish(player);
+                }
+            }, 1L);
+        }
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent event) {
+        Player killer = event.getEntity().getKiller();
+
+        if (killer != null && isOwner(killer)) {
+            event.deathMessage(null);
+        }
     }
 
     @Override
@@ -60,52 +102,61 @@ public class Main extends JavaPlugin implements Listener {
             return true;
         }
 
-        if (!player.getName().equalsIgnoreCase(OWNER)) {
-            player.sendMessage(ChatColor.RED + "No permission!");
+        if (!isOwner(player)) {
+            player.sendMessage(
+                ChatColor.RED + "You are not the owner!"
+            );
             return true;
         }
 
-        if (args.length == 0) {
-            player.sendMessage(ChatColor.YELLOW + "Use /vanish on or /vanish off");
+        if (args.length != 1) {
+            player.sendMessage(
+                ChatColor.YELLOW + "Use: /vanish <on|off>"
+            );
             return true;
         }
 
         if (args[0].equalsIgnoreCase("on")) {
-            player.addPotionEffect(new PotionEffect(
-                PotionEffectType.INVISIBILITY,
-                Integer.MAX_VALUE,
-                0,
-                false,
-                false,
-                false
-            ));
+            enabled = true;
+            getConfig().set("enabled", true);
+            saveConfig();
 
-            for (Player target : Bukkit.getOnlinePlayers()) {
-                if (!target.equals(player)) {
-                    player.hidePlayer(this, target);
-                }
-            }
+            applyVanish(player);
 
-            player.sendMessage(ChatColor.GREEN + "Vanish enabled!");
+            player.sendMessage(
+                ChatColor.GREEN + "SetaLi Vanish ENABLED!"
+            );
             return true;
         }
 
         if (args[0].equalsIgnoreCase("off")) {
-            player.removePotionEffect(PotionEffectType.INVISIBILITY);
+            enabled = false;
+            getConfig().set("enabled", false);
+            saveConfig();
 
-            for (Player target : Bukkit.getOnlinePlayers()) {
-                player.showPlayer(this, target);
-            }
+            removeVanish(player);
 
-            player.sendMessage(ChatColor.RED + "Vanish disabled!");
+            player.sendMessage(
+                ChatColor.RED + "SetaLi Vanish DISABLED!"
+            );
             return true;
         }
+
+        player.sendMessage(
+            ChatColor.YELLOW + "Use: /vanish <on|off>"
+        );
 
         return true;
     }
 
-    @EventHandler
-    public void onDeath(PlayerDeathEvent event) {
-        event.deathMessage(null);
+    @Override
+    public void onDisable() {
+        Player player = Bukkit.getPlayerExact(owner);
+
+        if (player != null) {
+            removeVanish(player);
+        }
+
+        getLogger().info("SetaLi Vanish disabled!");
     }
 }
