@@ -1,0 +1,12 @@
+
+name: SetaLiVanish
+version: 1.0.0
+main: com.setali.vanish.Main
+api-version: '26.2'
+author: SETALI_555
+
+commands:
+  vanish:
+    description: SetaLi Vanish command
+    usage: /vanish <on|off>
+    
